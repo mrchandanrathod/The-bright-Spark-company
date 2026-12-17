@@ -1,0 +1,78 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'submittedAt',
+          'name',
+          'phone',
+          'email',
+          'service',
+          'budget',
+          'message',
+          'source',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'submittedAt',
+          'name',
+          'phone',
+          'email',
+          'service',
+          'budget',
+          'message',
+          'source',
+          'createdAt'
+        ])
+        && data.submittedAt is string
+        && data.submittedAt.size() >= 10
+        && data.submittedAt.size() <= 64
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.phone.size() <= 24
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && data.service is string
+        && data.service in [
+          'Website Development',
+          'Website Redesign',
+          'CRM Development',
+          'Ad Video Creation'
+        ]
+        && data.budget is string
+        && data.budget.size() >= 2
+        && data.budget.size() <= 80
+        && data.message is string
+        && data.message.size() >= 10
+        && data.message.size() <= 2000
+        && data.source == 'website'
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // Public visitors may submit validated inquiries; reads, lists, updates, and deletes are denied to protect PII
+    match /website_inquiries/{inquiryId} {
+      allow create: if isValidId(inquiryId) && isValidInquiry(incoming());
+      allow read, update, delete: if false;
+    }
+  }
+}
